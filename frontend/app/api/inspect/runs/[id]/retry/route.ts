@@ -34,7 +34,7 @@ export async function POST(
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   const { data: run, error: runError } = await (serviceClient as any)
     .from('agent_runs')
-    .select('id, task_id, status, attempt, max_attempts, base_branch, model_profile, verification_profile, runner_provider')
+    .select('id, task_id, status, attempt, max_attempts, base_branch, model_profile, verification_profile, fresh_eyes_profile, runner_provider, execution_mode, loop_max_passes')
     .eq('id', runId)
     .eq('organization_id', context.organizationId)
     .single()
@@ -61,9 +61,12 @@ export async function POST(
     baseBranch: run.base_branch,
     modelProfile: run.model_profile,
     verificationProfile: run.verification_profile,
+    freshEyesProfile: run.fresh_eyes_profile,
     runnerProvider: run.runner_provider,
+    executionMode: run.execution_mode,
     idempotencyKey: body.idempotencyKey,
     maxAttempts: run.max_attempts,
+    loopMaxPasses: run.loop_max_passes,
   })
 
   if (!createResult.ok) {

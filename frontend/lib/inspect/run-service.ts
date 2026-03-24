@@ -112,9 +112,12 @@ interface CreateRunInput {
   baseBranch?: string
   modelProfile?: string
   verificationProfile?: string
+  freshEyesProfile?: string
   runnerProvider?: string
+  executionMode?: 'inline' | 'hook_launch'
   idempotencyKey?: string
   maxAttempts?: number
+  loopMaxPasses?: number
 }
 
 interface CreateRunSuccess {
@@ -130,6 +133,15 @@ type CreateRunResult =
   | { ok: true; value: CreateRunSuccess }
   | { ok: false; error: string; status: number }
 
+interface RunRoutingDecision {
+  modelProfile: string
+  verificationProfile: string
+  runnerProvider: string
+  freshEyesProfile: string
+  executionMode: 'inline' | 'hook_launch'
+  loopMaxPasses: number
+}
+
 function getDefaultRunTimeoutMinutes(): number {
   const parsed = Number(process.env.INSPECT_DEFAULT_TIMEOUT_MINUTES || 45)
   if (!Number.isFinite(parsed) || parsed <= 0) return 45
@@ -138,6 +150,68 @@ function getDefaultRunTimeoutMinutes(): number {
 
 function computeTimeoutAtIso(timeoutMinutes: number): string {
   return new Date(Date.now() + timeoutMinutes * 60_000).toISOString()
+}
+
+function normalizeLoopMaxPasses(value: number | undefined, fallback: number): number {
+  const parsed = Number(value)
+  if (!Number.isInteger(parsed) || parsed < 1) return fallback
+  return Math.min(10, parsed)
+}
+
+function normalizeExecutionMode(
+  value: string | undefined,
+  fallback: 'inline' | 'hook_launch' = 'inline',
+): 'inline' | 'hook_launch' {
+  const normalized = (value ?? '').trim().toLowerCase()
+  if (normalized === 'hook_launch') return 'hook_launch'
+  if (normalized === 'inline') return 'inline'
+  return fallback
+}
+
+function getDefaultExecutionMode(): 'inline' | 'hook_launch' {
+  const inferredDefault = process.env.INSPECT_HOOK_ON_RUN_STARTED?.trim() ? 'hook_launch' : 'inline'
+  return normalizeExecutionMode(process.env.INSPECT_DEFAULT_EXECUTION_MODE, inferredDefault)
+}
+
+function deriveRunRouting(
+  task: { intent_type?: string | null; source_type?: string | null },
+  policy: { riskFlags: string[]; executionCaps: PolicyExecutionCaps },
+): RunRoutingDecision {
+  const intent = (task.intent_type ?? 'general').trim().toLowerCase()
+  const riskFlags = new Set(policy.riskFlags)
+
+  let modelProfile = 'gpt-5-codex'
+  let verificationProfile = 'default'
+  let freshEyesProfile = 'default'
+  let runnerProvider = 'modal'
+  let executionMode: 'inline' | 'hook_launch' = getDefaultExecutionMode()
+
+  if (intent === 'security' || riskFlags.has('security')) {
+    modelProfile = 'gpt-5-codex-secure'
+    verificationProfile = 'security-strict'
+    freshEyesProfile = 'security'
+  } else if (intent === 'qa_fix' || riskFlags.has('customer_visible')) {
+    verificationProfile = 'ui-heavy'
+    freshEyesProfile = 'ui'
+  } else if (intent === 'ops') {
+    verificationProfile = 'ops-hardened'
+    freshEyesProfile = 'ops'
+    runnerProvider = 'modal'
+  }
+
+  const rawLoopMaxPasses = Number(policy.executionCaps.maxPassesOverride ?? 3)
+  const loopMaxPasses = Number.isInteger(rawLoopMaxPasses)
+    ? Math.max(1, Math.min(10, rawLoopMaxPasses))
+    : 3
+
+  return {
+    modelProfile,
+    verificationProfile,
+    runnerProvider,
+    freshEyesProfile,
+    executionMode,
+    loopMaxPasses,
+  }
 }
 
 export async function createRunForTask(input: CreateRunInput): Promise<CreateRunResult> {
@@ -235,6 +309,7 @@ export async function createRunForTask(input: CreateRunInput): Promise<CreateRun
     requestedByPersona: task.requested_by_persona ?? undefined,
     sourceType: task.source_type ?? undefined,
   })
+  const routing = deriveRunRouting(task, policy)
 
   const initialStatus: InspectRunStatus = policy.requiresApproval ? 'waiting_approval' : 'queued'
 
@@ -247,15 +322,24 @@ export async function createRunForTask(input: CreateRunInput): Promise<CreateRun
       status: initialStatus,
       attempt,
       max_attempts: maxAttempts,
+      loop_max_passes: normalizeLoopMaxPasses(input.loopMaxPasses, routing.loopMaxPasses),
+      allow_auto_pr: policy.executionCaps.allowAutoPr,
       base_branch: input.baseBranch ?? 'main',
       work_branch: `inspect/task-${taskId}-attempt-${attempt}-${Date.now()}`,
-      model_profile: input.modelProfile ?? 'gpt-5-codex',
-      verification_profile: input.verificationProfile ?? 'default',
-      runner_provider: input.runnerProvider ?? 'modal',
+      model_profile: input.modelProfile ?? routing.modelProfile,
+      verification_profile: input.verificationProfile ?? routing.verificationProfile,
+      fresh_eyes_profile: input.freshEyesProfile ?? routing.freshEyesProfile,
+      runner_provider: input.runnerProvider ?? routing.runnerProvider,
+      execution_mode: normalizeExecutionMode(input.executionMode, routing.executionMode),
       created_by: context.userId,
       idempotency_key: idempotencyKey,
       protocol_version: 1,
       timeout_at: computeTimeoutAtIso(getDefaultRunTimeoutMinutes()),
+      convergence_status: 'not_applicable',
+      pr_eligibility_status: 'unknown',
+      session_status: 'none',
+      cleanup_status: 'pending',
+      runtime_metadata_json: {},
     })
     .select('*')
     .single()
@@ -320,6 +404,14 @@ export async function createRunForTask(input: CreateRunInput): Promise<CreateRun
       policy_version: policy.policyVersion,
       approvals_required: approvalsRequired,
       execution_caps: policy.executionCaps,
+      routing: {
+        model_profile: input.modelProfile ?? routing.modelProfile,
+        verification_profile: input.verificationProfile ?? routing.verificationProfile,
+        fresh_eyes_profile: input.freshEyesProfile ?? routing.freshEyesProfile,
+        runner_provider: input.runnerProvider ?? routing.runnerProvider,
+        execution_mode: normalizeExecutionMode(input.executionMode, routing.executionMode),
+        loop_max_passes: normalizeLoopMaxPasses(input.loopMaxPasses, routing.loopMaxPasses),
+      },
     },
   })
 

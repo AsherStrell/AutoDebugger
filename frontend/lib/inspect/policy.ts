@@ -9,6 +9,10 @@ export interface PolicyExecutionCaps {
   allowDestructive: boolean
   requireHumanReview: boolean
   allowProductionWrites: boolean
+  allowAutoPr: boolean
+  maxPassesOverride: number
+  freshEyesRequired: boolean
+  requiredTestProfiles: string[]
 }
 
 export interface PolicyInput {
@@ -37,7 +41,7 @@ interface PolicyRule {
   gate?: Omit<ApprovalGate, 'score'>
 }
 
-const POLICY_VERSION = 'inspect-policy-v2'
+const POLICY_VERSION = 'inspect-policy-v3'
 
 const HIGH_RISK_RULES: PolicyRule[] = [
   {
@@ -121,11 +125,21 @@ function buildExecutionCaps(riskFlags: Set<string>, riskScore: number, requiresA
   const allowDestructive = !riskFlags.has('destructive')
   const allowProductionWrites = !riskFlags.has('destructive') && !riskFlags.has('security')
   const requireHumanReview = requiresApproval || riskScore >= 40
+  const allowAutoPr = !riskFlags.has('destructive') && !riskFlags.has('security')
+  const maxPassesOverride = riskFlags.has('security') || riskFlags.has('destructive') || riskFlags.has('finance') ? 2 : 3
+  const requiredTestProfiles = ['lint', 'typecheck', 'unit_tests', 'build']
+  if (riskFlags.has('customer_visible')) {
+    requiredTestProfiles.push('playwright_smoke')
+  }
 
   return {
     allowDestructive,
     allowProductionWrites,
     requireHumanReview,
+    allowAutoPr,
+    maxPassesOverride,
+    freshEyesRequired: true,
+    requiredTestProfiles,
   }
 }
 

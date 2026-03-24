@@ -39,7 +39,7 @@ export async function GET(request: NextRequest) {
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
     const { data: runs } = await (serviceClient as any)
       .from('agent_runs')
-      .select('id, status, created_at, started_at, ended_at, pr_number, pr_url, failure_reason')
+      .select('id, status, created_at, started_at, ended_at, pr_number, pr_url, failure_reason, pass_count, latest_findings_count, convergence_status, pr_eligibility_status, execution_mode, session_backend, session_status, cleanup_status')
       .in('id', latestRunIds)
 
     for (const run of runs ?? []) {
@@ -90,9 +90,12 @@ export async function POST(request: NextRequest) {
     baseBranch?: string
     modelProfile?: string
     verificationProfile?: string
+    freshEyesProfile?: string
     runnerProvider?: string
+    executionMode?: 'inline' | 'hook_launch'
     idempotencyKey?: string
     maxAttempts?: number
+    loopMaxPasses?: number
   }
 
   try {
@@ -163,9 +166,12 @@ export async function POST(request: NextRequest) {
     baseBranch: body.baseBranch,
     modelProfile: body.modelProfile,
     verificationProfile: body.verificationProfile,
+    freshEyesProfile: body.freshEyesProfile,
     runnerProvider: body.runnerProvider,
+    executionMode: body.executionMode,
     idempotencyKey: body.idempotencyKey,
     maxAttempts: body.maxAttempts,
+    loopMaxPasses: body.loopMaxPasses,
   })
 
   if (!runResult.ok) {

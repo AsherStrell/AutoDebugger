@@ -15,6 +15,14 @@ interface InspectRunSummary {
   created_at: string
   started_at: string | null
   ended_at: string | null
+  pass_count: number | null
+  latest_findings_count: number | null
+  convergence_status: string | null
+  pr_eligibility_status: string | null
+  execution_mode: string | null
+  session_backend: string | null
+  session_status: string | null
+  cleanup_status: string | null
   pr_number: number | null
   pr_url: string | null
   failure_reason: string | null
@@ -329,6 +337,15 @@ export function InspectDashboardClient() {
                               </Link>
                               <div>
                                 <Badge variant={statusBadgeVariant(task.latest_run.status)}>{task.latest_run.status}</Badge>
+                              </div>
+                              <div className="text-xs text-muted-foreground">
+                                Passes: {task.latest_run.pass_count ?? 0} | Findings: {task.latest_run.latest_findings_count ?? 0}
+                              </div>
+                              <div className="text-xs text-muted-foreground">
+                                {task.latest_run.convergence_status ?? '-'} / {task.latest_run.pr_eligibility_status ?? '-'}
+                              </div>
+                              <div className="text-xs text-muted-foreground">
+                                {task.latest_run.execution_mode ?? 'inline'} / {task.latest_run.session_backend ?? '-'} / {task.latest_run.session_status ?? '-'}
                               </div>
                             </div>
                           ) : (

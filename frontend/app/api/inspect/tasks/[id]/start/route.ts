@@ -22,6 +22,12 @@ export async function POST(
   let body: {
     idempotencyKey?: string
     maxAttempts?: number
+    modelProfile?: string
+    verificationProfile?: string
+    freshEyesProfile?: string
+    runnerProvider?: string
+    executionMode?: 'inline' | 'hook_launch'
+    loopMaxPasses?: number
   } = {}
 
   try {
@@ -38,6 +44,12 @@ export async function POST(
     taskId,
     idempotencyKey: body.idempotencyKey,
     maxAttempts: body.maxAttempts,
+    modelProfile: body.modelProfile,
+    verificationProfile: body.verificationProfile,
+    freshEyesProfile: body.freshEyesProfile,
+    runnerProvider: body.runnerProvider,
+    executionMode: body.executionMode,
+    loopMaxPasses: body.loopMaxPasses,
   })
 
   if (!runResult.ok) {

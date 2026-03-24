@@ -12,7 +12,9 @@ describe('inspect policy evaluation', () => {
     expect(result.gates).toHaveLength(0)
     expect(result.riskFlags).toContain('customer_visible')
     expect(result.riskScore).toBeGreaterThan(0)
-    expect(result.policyVersion).toBe('inspect-policy-v2')
+    expect(result.policyVersion).toBe('inspect-policy-v3')
+    expect(result.executionCaps.freshEyesRequired).toBe(true)
+    expect(result.executionCaps.maxPassesOverride).toBeGreaterThanOrEqual(2)
   })
 
   it('requires approval for migration/security/finance keywords', () => {
@@ -30,6 +32,9 @@ describe('inspect policy evaluation', () => {
     expect(result.riskFlags).toContain('finance')
     expect(result.riskScore).toBeGreaterThan(70)
     expect(result.executionCaps.allowProductionWrites).toBe(false)
+    expect(result.executionCaps.allowAutoPr).toBe(false)
+    expect(result.executionCaps.maxPassesOverride).toBe(2)
+    expect(result.executionCaps.requiredTestProfiles).toContain('lint')
   })
 
   it('deduplicates repeated keyword hits into one gate per type', () => {

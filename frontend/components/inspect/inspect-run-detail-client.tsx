@@ -18,6 +18,27 @@ interface InspectRun {
   runner_provider: string
   model_profile: string
   verification_profile: string
+  fresh_eyes_profile: string | null
+  loop_max_passes: number | null
+  pass_count: number | null
+  convergence_status: string | null
+  latest_findings_count: number | null
+  findings_fingerprint: string | null
+  diff_fingerprint: string | null
+  allow_auto_pr: boolean | null
+  pr_eligibility_status: string | null
+  pr_gate_failure_reason: string | null
+  execution_mode: string | null
+  worktree_path: string | null
+  worktree_base_ref: string | null
+  session_backend: string | null
+  session_id: string | null
+  session_status: string | null
+  launched_at: string | null
+  last_heartbeat_at: string | null
+  cleanup_after: string | null
+  cleanup_status: string | null
+  runtime_metadata_json: Record<string, unknown> | null
   pr_number: number | null
   pr_url: string | null
   commit_sha: string | null
@@ -42,6 +63,7 @@ interface InspectTask {
 interface InspectStep {
   id: number
   step_name: string
+  pass_index?: number | null
   status: string
   started_at: string | null
   ended_at: string | null
@@ -321,7 +343,23 @@ export function InspectRunDetailClient({ runId }: { runId: number }) {
           <div><span className="text-muted-foreground">Lease expiry:</span> {formatDate(details.run.lease_expires_at)}</div>
           <div><span className="text-muted-foreground">Base branch:</span> {details.run.base_branch}</div>
           <div><span className="text-muted-foreground">Work branch:</span> {details.run.work_branch || '-'}</div>
+          <div><span className="text-muted-foreground">Execution mode:</span> {details.run.execution_mode || 'inline'}</div>
+          <div><span className="text-muted-foreground">Worktree:</span> {details.run.worktree_path || '-'}</div>
+          <div><span className="text-muted-foreground">Worktree base ref:</span> {details.run.worktree_base_ref || details.run.base_branch}</div>
+          <div><span className="text-muted-foreground">Session backend:</span> {details.run.session_backend || '-'}</div>
+          <div><span className="text-muted-foreground">Session id:</span> {details.run.session_id || '-'}</div>
+          <div><span className="text-muted-foreground">Session status:</span> {details.run.session_status || '-'}</div>
+          <div><span className="text-muted-foreground">Launched:</span> {formatDate(details.run.launched_at)}</div>
+          <div><span className="text-muted-foreground">Last heartbeat:</span> {formatDate(details.run.last_heartbeat_at)}</div>
+          <div><span className="text-muted-foreground">Cleanup after:</span> {formatDate(details.run.cleanup_after)}</div>
+          <div><span className="text-muted-foreground">Cleanup status:</span> {details.run.cleanup_status || '-'}</div>
           <div><span className="text-muted-foreground">Verification profile:</span> {details.run.verification_profile}</div>
+          <div><span className="text-muted-foreground">Fresh-eyes profile:</span> {details.run.fresh_eyes_profile || '-'}</div>
+          <div><span className="text-muted-foreground">Passes:</span> {details.run.pass_count ?? 0} / {details.run.loop_max_passes ?? '-'}</div>
+          <div><span className="text-muted-foreground">Convergence:</span> {details.run.convergence_status || '-'}</div>
+          <div><span className="text-muted-foreground">Latest findings:</span> {details.run.latest_findings_count ?? 0}</div>
+          <div><span className="text-muted-foreground">Auto PR allowed:</span> {details.run.allow_auto_pr ? 'yes' : 'no'}</div>
+          <div><span className="text-muted-foreground">PR eligibility:</span> {details.run.pr_eligibility_status || '-'}</div>
           {details.run.pr_url ? (
             <div>
               <span className="text-muted-foreground">PR:</span>{' '}
@@ -332,6 +370,9 @@ export function InspectRunDetailClient({ runId }: { runId: number }) {
           ) : (
             <div><span className="text-muted-foreground">PR:</span> -</div>
           )}
+          {details.run.pr_gate_failure_reason ? (
+            <div className="text-destructive"><span className="text-muted-foreground">PR gate:</span> {details.run.pr_gate_failure_reason}</div>
+          ) : null}
           {details.run.failure_reason ? (
             <div className="text-destructive"><span className="text-muted-foreground">Failure:</span> {details.run.failure_reason}</div>
           ) : null}
@@ -414,7 +455,10 @@ export function InspectRunDetailClient({ runId }: { runId: number }) {
               {details.steps.map((step) => (
                 <div key={step.id} className="rounded-lg border border-border/60 p-3">
                   <div className="flex flex-wrap items-center justify-between gap-2">
-                    <div className="font-medium">{step.step_name}</div>
+                    <div className="font-medium">
+                      {step.step_name}
+                      {typeof step.pass_index === 'number' ? ` (pass ${step.pass_index})` : ''}
+                    </div>
                     <Badge variant={statusBadgeVariant(step.status)}>{step.status}</Badge>
                   </div>
                   <div className="mt-2 text-xs text-muted-foreground">
